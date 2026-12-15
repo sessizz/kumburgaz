@@ -14,14 +14,15 @@ namespace Kumburgaz.Web.Tests;
 public class ResidentAccountServiceTests
 {
     [Fact]
-    public async Task EnsureLoginAsync_creates_login_with_sakin_role_and_plaintext_pin_for_owner()
+    public async Task EnsureLoginAsync_creates_login_with_sakin_role_and_protected_pin_for_owner()
     {
         await using var db = CreateDb();
         await SeedSakinRoleAsync(db);
         var userManager = CreateUserManager(db);
         var account = await AddAccountAsync(db, AccountType.Owner);
+        var service = new ResidentAccountService(db, userManager);
 
-        await new ResidentAccountService(db, userManager).EnsureLoginAsync(account);
+        await service.EnsureLoginAsync(account);
 
         var user = await userManager.Users.SingleOrDefaultAsync(x => x.AccountId == account.Id);
         Assert.NotNull(user);
@@ -30,7 +31,10 @@ public class ResidentAccountServiceTests
 
         var updated = await db.Accounts.FindAsync(account.Id);
         Assert.False(string.IsNullOrEmpty(updated!.MobilePassword));
-        Assert.Matches("^[0-9]{5}$", updated.MobilePassword!);
+        Assert.StartsWith(ResidentAccountService.ProtectedPinPrefix, updated.MobilePassword!);
+        var revealedPin = service.RevealPin(updated.MobilePassword);
+        Assert.NotNull(revealedPin);
+        Assert.Matches("^[0-9]{5}$", revealedPin!);
     }
 
     [Fact]
@@ -65,7 +69,7 @@ public class ResidentAccountServiceTests
     }
 
     [Fact]
-    public async Task ChangeOwnPasswordAsync_updates_plaintext_mirror_on_success()
+    public async Task ChangeOwnPasswordAsync_updates_protected_mirror_on_success()
     {
         await using var db = CreateDb();
         await SeedSakinRoleAsync(db);
@@ -75,12 +79,15 @@ public class ResidentAccountServiceTests
         await service.EnsureLoginAsync(account);
 
         var user = await userManager.Users.SingleAsync(x => x.AccountId == account.Id);
-        var currentPin = (await db.Accounts.FindAsync(account.Id))!.MobilePassword!;
+        var currentPin = service.RevealPin((await db.Accounts.FindAsync(account.Id))!.MobilePassword)!;
 
         var result = await service.ChangeOwnPasswordAsync(user, currentPin, "54321");
 
         Assert.True(result.Succeeded);
-        Assert.Equal("54321", (await db.Accounts.FindAsync(account.Id))!.MobilePassword);
+        var stored = (await db.Accounts.FindAsync(account.Id))!.MobilePassword;
+        Assert.StartsWith(ResidentAccountService.ProtectedPinPrefix, stored!);
+        Assert.NotEqual("54321", stored);
+        Assert.Equal("54321", service.RevealPin(stored));
     }
 
     private static UserManager<ApplicationUser> CreateUserManager(ApplicationDbContext db)

@@ -1,12 +1,15 @@
 using System.ComponentModel.DataAnnotations;
+using Kumburgaz.Web.Auth;
 using Kumburgaz.Web.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Kumburgaz.Web.Areas.Identity.Pages.Account;
 
+[EnableRateLimiting(OAuthRateLimits.LoginPolicy)]
 public class LoginModel(SignInManager<ApplicationUser> signInManager) : PageModel
 {
     [BindProperty]
@@ -55,12 +58,20 @@ public class LoginModel(SignInManager<ApplicationUser> signInManager) : PageMode
         if (user?.UserName is not null)
         {
             var result = await signInManager.PasswordSignInAsync(
-                user.UserName, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+                user.UserName, Input.Password, Input.RememberMe, lockoutOnFailure: true);
 
             if (result.Succeeded)
             {
                 // Açık yönlendirmeyi engelle: yalnızca yerel yollara dön, aksi halde ana sayfaya.
                 return Redirect(IsLocalPath(returnUrl) ? returnUrl! : "/");
+            }
+
+            if (result.IsLockedOut)
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Çok fazla başarısız giriş denemesi nedeniyle hesabınız geçici olarak kilitlendi. Lütfen daha sonra tekrar deneyin.");
+                return Page();
             }
         }
 

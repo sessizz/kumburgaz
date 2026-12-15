@@ -472,14 +472,16 @@ public class AccountsController(
 
         var hasLogin = isResident && await db.Users.AnyAsync(x => x.AccountId == account.Id);
 
+        var canManageLogin = User.IsInRole(AppRoles.SistemYonetici);
+
         return new AccountEditPageViewModel
         {
             Form = form ?? ToFormModel(account),
             IsResidentAccount = isResident,
-            CanManageLogin = User.IsInRole(AppRoles.SistemYonetici),
+            CanManageLogin = canManageLogin,
             HasLogin = hasLogin,
             UserName = account.Id.ToString(),
-            MobilePassword = account.MobilePassword,
+            MobilePassword = canManageLogin ? residentAccountService.RevealPin(account.MobilePassword) : null,
             OwnedUnits = owned,
             GrantedUnits = granted,
             UnitOptions = unitOptions

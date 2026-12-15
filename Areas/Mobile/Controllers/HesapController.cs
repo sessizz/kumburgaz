@@ -16,12 +16,24 @@ public class HesapController(
     public IActionResult Diger() => View();
 
     [HttpGet]
-    public IActionResult Sifre() => View(new MobileChangePasswordViewModel());
+    public IActionResult Sifre()
+    {
+        if (!User.IsInRole(AppRoles.Sakin))
+        {
+            return Redirect("/Identity/Account/Manage/ChangePassword");
+        }
+
+        return View(new MobileChangePasswordViewModel());
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Sifre(MobileChangePasswordViewModel model)
     {
+        if (!User.IsInRole(AppRoles.Sakin))
+        {
+            return Forbid();
+        }
         if (model.NewPin != model.ConfirmPin)
         {
             ModelState.AddModelError(nameof(model.ConfirmPin), "PIN tekrarı eşleşmiyor.");

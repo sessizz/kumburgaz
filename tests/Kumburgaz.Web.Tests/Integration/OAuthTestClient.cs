@@ -263,13 +263,23 @@ public sealed class OAuthTestClient(KumburgazAppFactory factory)
 
     private static async Task<HttpResponseMessage> LoginAsync(HttpClient browser, string loginPath, string userName, string password)
     {
-        var page = await browser.GetAsync(loginPath);
+        var n = Interlocked.Increment(ref _ipCounter);
+        var ip = $"172.17.{(n >> 8) & 0xFF}.{n & 0xFF}";
+
+        using var getRequest = new HttpRequestMessage(HttpMethod.Get, loginPath);
+        getRequest.Headers.Add("CF-Connecting-IP", ip);
+        var page = await browser.SendAsync(getRequest);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         var form = ReadHiddenInputs(await page.Content.ReadAsStringAsync());
         form.Add(new("Input.UserNameOrEmail", userName));
         form.Add(new("Input.Password", password));
 
-        var response = await browser.PostAsync(loginPath, new FormUrlEncodedContent(form));
+        using var postRequest = new HttpRequestMessage(HttpMethod.Post, loginPath)
+        {
+            Content = new FormUrlEncodedContent(form)
+        };
+        postRequest.Headers.Add("CF-Connecting-IP", ip);
+        var response = await browser.SendAsync(postRequest);
         Assert.True(response.StatusCode == HttpStatusCode.Redirect, $"Giriş başarısız: {userName}");
         return response;
     }

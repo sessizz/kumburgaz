@@ -50,14 +50,19 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
     {
         options.SignIn.RequireConfirmedAccount = false;
         options.Password.RequireDigit = true;
-        // Sakin girişleri 5 haneli sayısal PIN kullanır (kullanıcının açık tercihi);
-        // bu yüzden büyük/küçük harf ve sembol zorunluluğu kapalı.
+        // Sakin girişleri 5 haneli sayısal PIN kullanır; yönetim/personel hesapları için
+        // RoleAwarePasswordValidator en az 8 karakter + harf + rakam zorunluluğu uygular.
         options.Password.RequiredLength = 5;
         options.Password.RequireUppercase = false;
         options.Password.RequireLowercase = false;
         options.Password.RequireNonAlphanumeric = false;
+
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     })
     .AddRoles<IdentityRole>()
+    .AddPasswordValidator<RoleAwarePasswordValidator>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
 // claude.ai MCP bağlayıcısı için OAuth yetkilendirme sunucusu (OpenIddict).
@@ -446,4 +451,6 @@ static async Task SeedResidentAccountsAsync(ApplicationDbContext db, ResidentAcc
     {
         await residentAccountService.EnsureLoginAsync(account);
     }
+
+    await residentAccountService.MigratePlaintextPinsAsync();
 }

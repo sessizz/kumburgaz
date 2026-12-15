@@ -28,19 +28,19 @@ public sealed class ClientRegistrationQuota(int permitsPerHour) : IDisposable
 public static class OAuthRateLimits
 {
     public const string RegisterPolicy = "oauth-register";
+    public const string LoginPolicy = "auth-login";
 
     private const int GlobalRegistrationsPerHour = 300;
+    private const int LoginAttemptsPerMinutePerIp = 15;
 
-    // Anonim kayıt ucu istemci başına saatte 20 kayıtla sınırlı; Cloudflare arkasında gerçek IP CF-Connecting-IP'de gelir.
+    // Anonim kayıt ucu istemci başına saatte 20 kayıtla, giriş POST ucu dakikada 15 denemeyle sınırlı.
     public static IServiceCollection AddKumburgazOAuthRateLimits(this IServiceCollection services)
         => services.AddSingleton(_ => new ClientRegistrationQuota(GlobalRegistrationsPerHour)).AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.AddPolicy(RegisterPolicy, ctx =>
             {
-                var key = ctx.Request.Headers["CF-Connecting-IP"].ToString();
-                if (string.IsNullOrWhiteSpace(key))
-                    key = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                var key = ResolveClientIpKey(ctx);
                 return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = 20,
@@ -48,5 +48,31 @@ public static class OAuthRateLimits
                     QueueLimit = 0
                 });
             });
+            o.AddPolicy(LoginPolicy, ctx =>
+            {
+                if (!HttpMethods.IsPost(ctx.Request.Method))
+                {
+                    return RateLimitPartition.GetNoLimiter("login-get");
+                }
+
+                var key = ResolveClientIpKey(ctx);
+                return RateLimitPartition.GetFixedWindowLimiter($"login:{key}", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = LoginAttemptsPerMinutePerIp,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                });
+            });
         });
+
+    private static string ResolveClientIpKey(HttpContext ctx)
+    {
+        var key = ctx.Request.Headers["CF-Connecting-IP"].ToString();
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            key = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        }
+
+        return key;
+    }
 }

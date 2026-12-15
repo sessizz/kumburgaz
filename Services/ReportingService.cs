@@ -45,6 +45,7 @@ public class ReportingService(ApplicationDbContext db, UnitLedgerService unitLed
 
         var installments = await db.DuesInstallments
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(x => x.BillingGroup)
             .ThenInclude(x => x!.DuesType)
             .Include(x => x.BillingGroup)
@@ -67,16 +68,13 @@ public class ReportingService(ApplicationDbContext db, UnitLedgerService unitLed
             .Where(x => query.BillingGroupId == null || x.BillingGroupId == query.BillingGroupId)
             .Where(x => query.DuesTypeId == null || x.BillingGroup!.DuesTypeId == query.DuesTypeId)
             .Where(x => query.BlockId == null || (x.UnitId != null && x.Unit!.BlockId == query.BlockId))
+            .Where(x => selectedPeriod == AllPeriodsValue || x.Period == selectedPeriod)
             .OrderBy(x => x.Period)
             .ThenBy(x => x.DueDate)
             .ThenBy(x => x.Id)
             .ToListAsync();
 
-        var periodFilteredInstallments = selectedPeriod == AllPeriodsValue
-            ? installments
-            : installments.Where(x => x.Period == selectedPeriod).ToList();
-
-        foreach (var installment in periodFilteredInstallments.Where(x => x.UnitId.HasValue))
+        foreach (var installment in installments.Where(x => x.UnitId.HasValue))
         {
             var key = UnitKey(installment.UnitId!.Value);
             if (!rowsByKey.TryGetValue(key, out var row))
@@ -93,7 +91,7 @@ public class ReportingService(ApplicationDbContext db, UnitLedgerService unitLed
             row.BillingGroupName = AddDistinctName(row.BillingGroupName, installment.BillingGroup?.Name);
         }
 
-        foreach (var group in periodFilteredInstallments.Where(x => x.UnitId == null).GroupBy(x => x.BillingGroupId))
+        foreach (var group in installments.Where(x => x.UnitId == null).GroupBy(x => x.BillingGroupId))
         {
             var first = group.First();
             rowsByKey[GroupKey(group.Key)] = new DuesDebtReportRow

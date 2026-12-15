@@ -143,12 +143,16 @@ public class CashBankDetailService(ApplicationDbContext db, IDuesLedgerRowServic
         var monthOutflowCount = monthRows.Count(r => r.Amount < 0);
 
         // 6. Son 14 gün activity (işlem sayısı, açılış hariç)
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var dayTotals = allRows
+            .Where(r => r.Source != "opening")
+            .GroupBy(r => DateOnly.FromDateTime(r.Date))
+            .ToDictionary(g => g.Key, g => g.Count());
+        var today = DateOnly.FromDateTime(now);
         var last14 = new int[14];
-        for (int i = 0; i < 14; i++)
+        for (var i = 0; i < last14.Length; i++)
         {
-            var day = today.AddDays(-(13 - i));
-            last14[i] = allRows.Count(r => r.Kind != TxKind.Acilis && DateOnly.FromDateTime(r.Date) == day);
+            var day = today.AddDays(i - (last14.Length - 1));
+            last14[i] = dayTotals.GetValueOrDefault(day);
         }
 
         // 7. Filtrele
@@ -205,10 +209,6 @@ public class CashBankDetailService(ApplicationDbContext db, IDuesLedgerRowServic
         var paged = filteredList.Skip((page - 1) * q.PageSize).Take(q.PageSize).ToList();
 
         // 9. Gün grupları
-        var dayTotals = allRows
-            .Where(r => r.Source != "opening")
-            .GroupBy(r => DateOnly.FromDateTime(r.Date))
-            .ToDictionary(g => g.Key, g => g.Count());
         var groups = paged
             .GroupBy(r => DateOnly.FromDateTime(r.Date))
             .OrderByDescending(g => g.Key)
@@ -358,17 +358,18 @@ public class CashBankDetailService(ApplicationDbContext db, IDuesLedgerRowServic
 
     private async Task<List<CashBankDuesOptionViewModel>> BuildDuesOptionsAsync(List<DuesInstallment> installments)
     {
+        var installmentsByUnit = installments.ToLookup(x => x.UnitId);
         var effectiveRemaining = installments.ToDictionary(x => x.Id, x => x.RemainingAmount);
         var units = await db.Units
             .AsNoTracking()
             .Where(x => x.Active && x.OpeningBalance > 0)
+            .Select(x => new { x.Id, x.OpeningBalance })
             .ToListAsync();
 
         foreach (var unit in units)
         {
             var credit = unit.OpeningBalance;
-            foreach (var installment in installments
-                         .Where(x => x.UnitId == unit.Id)
+            foreach (var installment in installmentsByUnit[unit.Id]
                          .OrderBy(x => x.AccrualDate)
                          .ThenBy(x => x.DueDate))
             {

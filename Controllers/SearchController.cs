@@ -11,7 +11,7 @@ namespace Kumburgaz.Web.Controllers;
 [ModuleAuthorize(AppModules.Raporlar)]
 public class SearchController(ApplicationDbContext db) : Controller
 {
-    public async Task<IActionResult> Global(string? term)
+    public async Task<IActionResult> Global(string? term, CancellationToken cancellationToken = default)
     {
         var query = term?.Trim();
         if (string.IsNullOrWhiteSpace(query))
@@ -31,7 +31,7 @@ public class SearchController(ApplicationDbContext db) : Controller
             .OrderBy(x => x.Block!.Name)
             .ThenBy(x => x.UnitNo)
             .Take(8)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(units.Select(x => new
         {
@@ -47,7 +47,7 @@ public class SearchController(ApplicationDbContext db) : Controller
                         || (x.Email != null && x.Email.ToLower().Contains(normalized)))
             .OrderBy(x => x.Name)
             .Take(8)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(accounts.Select(x => new
         {
@@ -74,7 +74,7 @@ public class SearchController(ApplicationDbContext db) : Controller
                         || (x.CashBox != null && x.CashBox.Name.ToLower().Contains(normalized)))
             .OrderByDescending(x => x.Date)
             .Take(8)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(collections.Select(x => new
         {
@@ -97,7 +97,7 @@ public class SearchController(ApplicationDbContext db) : Controller
                         || (x.CashBox != null && x.CashBox.Name.ToLower().Contains(normalized)))
             .OrderByDescending(x => x.Date)
             .Take(8)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(ledgerRows.Select(x => new
         {
@@ -118,7 +118,7 @@ public class SearchController(ApplicationDbContext db) : Controller
                         || (x.Iban != null && x.Iban.ToLower().Contains(normalized)))
             .OrderBy(x => x.Name)
             .Take(5)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(bankAccounts.Select(x => new
         {
@@ -133,7 +133,7 @@ public class SearchController(ApplicationDbContext db) : Controller
                         || x.Name.ToLower().Contains(normalized))
             .OrderBy(x => x.Name)
             .Take(5)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(cashBoxes.Select(x => new
         {
@@ -150,7 +150,7 @@ public class SearchController(ApplicationDbContext db) : Controller
             .OrderBy(x => x.Type)
             .ThenBy(x => x.Name)
             .Take(6)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(categories.Select(x => new
         {
@@ -166,7 +166,7 @@ public class SearchController(ApplicationDbContext db) : Controller
                         || (x.Note != null && x.Note.ToLower().Contains(normalized)))
             .OrderByDescending(x => x.DocumentDate)
             .Take(5)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(documents.Select(x => new
         {
@@ -181,7 +181,7 @@ public class SearchController(ApplicationDbContext db) : Controller
                         || (x.Description != null && x.Description.ToLower().Contains(normalized)))
             .OrderByDescending(x => x.CreatedAt)
             .Take(5)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         results.AddRange(requests.Select(x => new
         {

@@ -35,12 +35,9 @@ public class UnitLedgerService(ApplicationDbContext db, IDuesLedgerRowService le
 
         var installments = await db.DuesInstallments
             .AsNoTracking()
-            .Include(x => x.BillingGroup)
-            .ThenInclude(x => x!.DuesType)
-            .Include(x => x.BillingGroup)
-            .ThenInclude(x => x!.Units)
-            .Where(x => x.UnitId == unitId
-                        || (x.UnitId == null && x.BillingGroup!.Units.Any(u => u.UnitId == unitId)))
+            .Where(x => x.BillingGroup != null && (x.UnitId == unitId ||
+                (x.UnitId == null && x.BillingGroup.Units.Any(u => u.UnitId == unitId))))
+            .Select(x => new { x.Id, x.AccrualDate, x.Period, x.Amount, DuesType = x.BillingGroup!.DuesType!.Name })
             .ToListAsync();
 
         foreach (var installment in installments)
@@ -49,7 +46,7 @@ public class UnitLedgerService(ApplicationDbContext db, IDuesLedgerRowService le
             {
                 Kind = UnitLedgerEntryKind.DuesAccrual,
                 Date = installment.AccrualDate,
-                Description = $"{installment.Period} - {installment.BillingGroup?.DuesType?.Name ?? "Aidat"}",
+                Description = $"{installment.Period} - {installment.DuesType ?? "Aidat"}",
                 Amount = installment.Amount,
                 SourceId = installment.Id
             });
@@ -142,10 +139,6 @@ public class UnitLedgerService(ApplicationDbContext db, IDuesLedgerRowService le
 
         var foundIds = units.Select(x => x.Id).ToList();
 
-        // BuildAsync taksit ve tahsilatları BillingGroup ile birlikte (Include) okur; silinmiş grubun
-        // kayıtları orada düşer. Aynı sonuç için yalnız görünen grupların kayıtları sayılır.
-        var visibleGroupIds = (await db.BillingGroups.AsNoTracking().Select(x => x.Id).ToListAsync()).ToHashSet();
-
         var memberships = await db.BillingGroupUnits
             .AsNoTracking()
             .Where(x => foundIds.Contains(x.UnitId))
@@ -153,14 +146,13 @@ public class UnitLedgerService(ApplicationDbContext db, IDuesLedgerRowService le
             .ToListAsync();
         var membershipGroupIds = memberships.Select(x => x.BillingGroupId).Distinct().ToList();
 
-        var installments = (await db.DuesInstallments
-                .AsNoTracking()
-                .Where(x => (x.UnitId != null && foundIds.Contains(x.UnitId.Value))
-                            || (x.UnitId == null && membershipGroupIds.Contains(x.BillingGroupId)))
-                .Select(x => new { x.Id, x.UnitId, x.BillingGroupId, x.Amount })
-                .ToListAsync())
-            .Where(x => visibleGroupIds.Contains(x.BillingGroupId))
-            .ToList();
+        var installments = await db.DuesInstallments
+            .AsNoTracking()
+            .Where(x => (x.UnitId != null && foundIds.Contains(x.UnitId.Value))
+                        || (x.UnitId == null && membershipGroupIds.Contains(x.BillingGroupId)))
+            .Where(x => db.BillingGroups.Any(g => g.Id == x.BillingGroupId))
+            .Select(x => new { x.Id, x.UnitId, x.BillingGroupId, x.Amount })
+            .ToListAsync();
 
         var installmentIds = installments.Select(x => x.Id).ToList();
         var allocations = await db.CollectionAllocations
@@ -170,13 +162,12 @@ public class UnitLedgerService(ApplicationDbContext db, IDuesLedgerRowService le
             .ToListAsync();
         var allocatedCollectionIds = allocations.Select(x => x.CollectionId).Distinct().ToList();
 
-        var collections = (await db.Collections
-                .AsNoTracking()
-                .Where(x => foundIds.Contains(x.UnitId) || allocatedCollectionIds.Contains(x.Id))
-                .Select(x => new { x.Id, x.UnitId, x.BillingGroupId, x.Amount })
-                .ToListAsync())
-            .Where(x => visibleGroupIds.Contains(x.BillingGroupId))
-            .ToDictionary(x => x.Id);
+        var collections = await db.Collections
+            .AsNoTracking()
+            .Where(x => foundIds.Contains(x.UnitId) || allocatedCollectionIds.Contains(x.Id))
+            .Where(x => db.BillingGroups.Any(g => g.Id == x.BillingGroupId))
+            .Select(x => new { x.Id, x.UnitId, x.Amount })
+            .ToDictionaryAsync(x => x.Id);
 
         var groupsByUnit = memberships.ToLookup(x => x.UnitId, x => x.BillingGroupId);
         var directInstallmentsByUnit = installments.Where(x => x.UnitId.HasValue).ToLookup(x => x.UnitId!.Value);

@@ -133,22 +133,21 @@ $(function () {
             return;
         }
 
-        if (abortController) {
-            abortController.abort();
-        }
-
         abortController = new AbortController();
+        var signal = abortController.signal;
         fetch(searchUrl + '?term=' + encodeURIComponent(term), {
             headers: { 'Accept': 'application/json' },
-            signal: abortController.signal
+            signal: signal
         })
             .then(function (response) {
                 if (!response.ok) throw new Error('Arama başarısız oldu.');
                 return response.json();
             })
-            .then(function (data) { renderResults(data, term); })
+            .then(function (data) {
+                if (!signal.aborted) renderResults(data, term);
+            })
             .catch(function (error) {
-                if (error.name === 'AbortError') return;
+                if (signal.aborted) return;
                 results.innerHTML = '<div class="px-4 py-3 text-sm text-red-600">Arama sırasında hata oluştu.</div>';
                 results.classList.remove('hidden');
                 input.setAttribute('aria-expanded', 'true');
@@ -156,7 +155,12 @@ $(function () {
     }
 
     input.addEventListener('input', function () {
+        if (abortController) abortController.abort();
         window.clearTimeout(debounceTimer);
+        if (!input.value.trim()) {
+            hideResults();
+            return;
+        }
         debounceTimer = window.setTimeout(search, 180);
     });
 
@@ -198,3 +202,4 @@ $(function () {
         }
     });
 })();
+

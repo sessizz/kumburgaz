@@ -62,52 +62,7 @@ public class HomeController(
             })
             .ToList();
 
-        var ledgerIncome = await db.LedgerTransactions
-            .Where(x => !x.IsTransfer && x.IncomeExpenseCategory != null && x.IncomeExpenseCategory.Type == CategoryTypeHelper.Gelir)
-            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
-        var ledgerExpense = await db.LedgerTransactions
-            .Where(x => !x.IsTransfer && x.IncomeExpenseCategory != null && x.IncomeExpenseCategory.Type == CategoryTypeHelper.Gider)
-            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
-
-        var collections = await db.Collections
-            .Select(x => new { x.CashBoxId, x.BankAccountId, x.Amount })
-            .ToListAsync();
-        var ledgerRows = await db.LedgerTransactions
-            .Include(x => x.IncomeExpenseCategory)
-            .Select(x => new
-            {
-                x.CashBoxId,
-                x.BankAccountId,
-                x.Amount,
-                x.IsTransfer,
-                x.TransferIsIncoming,
-                Type = x.IncomeExpenseCategory != null ? x.IncomeExpenseCategory.Type : CategoryTypeHelper.Gider
-            })
-            .ToListAsync();
-        var cashBoxes = await db.CashBoxes.Where(x => x.Active).OrderBy(x => x.Name).ToListAsync();
-        var bankAccounts = await db.BankAccounts.Where(x => x.Active).OrderBy(x => x.Name).ThenBy(x => x.Branch).ToListAsync();
-
-        var cashBankItems = new List<CashBankListItemViewModel>();
-        cashBankItems.AddRange(cashBoxes.Select(x => new CashBankListItemViewModel
-        {
-            Type = "cash",
-            Name = x.Name,
-            Balance = x.OpeningBalance
-                + collections.Where(c => c.CashBoxId == x.Id).Sum(c => c.Amount)
-                + ledgerRows.Where(e => e.CashBoxId == x.Id).Sum(e => e.IsTransfer
-                    ? (e.TransferIsIncoming ? e.Amount : -e.Amount)
-                    : (e.Type == CategoryTypeHelper.Gelir ? e.Amount : -e.Amount))
-        }));
-        cashBankItems.AddRange(bankAccounts.Select(x => new CashBankListItemViewModel
-        {
-            Type = "bank",
-            Name = string.IsNullOrWhiteSpace(x.Branch) ? x.Name : $"{x.Name} - {x.Branch}",
-            Balance = x.OpeningBalance
-                + collections.Where(c => c.BankAccountId == x.Id).Sum(c => c.Amount)
-                + ledgerRows.Where(e => e.BankAccountId == x.Id).Sum(e => e.IsTransfer
-                    ? (e.TransferIsIncoming ? e.Amount : -e.Amount)
-                    : (e.Type == CategoryTypeHelper.Gelir ? e.Amount : -e.Amount))
-        }));
+        var cashBankItems = await CashBankBalanceHelper.BuildAsync(db);
 
         var month = await figures.GetMonthFiguresAsync(monthStart);
         var monthCollections = month.Collections;

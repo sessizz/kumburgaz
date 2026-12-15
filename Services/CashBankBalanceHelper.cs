@@ -13,23 +13,27 @@ public static class CashBankBalanceHelper
     public static async Task<List<CashBankListItemViewModel>> BuildAsync(ApplicationDbContext db)
     {
         var collections = await db.Collections
-            .AsNoTracking()
-            .Select(x => new { x.CashBoxId, x.BankAccountId, x.Amount })
+            .GroupBy(x => new { x.CashBoxId, x.BankAccountId })
+            .Select(g => new { g.Key.CashBoxId, g.Key.BankAccountId, Amount = g.Sum(x => x.Amount) })
             .ToListAsync();
 
-        var ledgerRows = await db.LedgerTransactions
-            .AsNoTracking()
-            .Include(x => x.IncomeExpenseCategory)
+        var ledgerTotals = await db.LedgerTransactions
             .Select(x => new
             {
                 x.CashBoxId,
                 x.BankAccountId,
-                x.Amount,
-                x.IsTransfer,
-                x.TransferIsIncoming,
-                Type = x.IncomeExpenseCategory != null ? x.IncomeExpenseCategory.Type : CategoryTypeHelper.Gider
+                Amount = (x.IsTransfer ? x.TransferIsIncoming
+                    : x.IncomeExpenseCategory != null && x.IncomeExpenseCategory.Type == CategoryTypeHelper.Gelir)
+                    ? x.Amount : -x.Amount
             })
+            .GroupBy(x => new { x.CashBoxId, x.BankAccountId })
+            .Select(g => new { g.Key.CashBoxId, g.Key.BankAccountId, Amount = g.Sum(x => x.Amount) })
             .ToListAsync();
+
+        var collectionCashTotals = collections.ToLookup(x => x.CashBoxId, x => x.Amount);
+        var collectionBankTotals = collections.ToLookup(x => x.BankAccountId, x => x.Amount);
+        var ledgerCashTotals = ledgerTotals.ToLookup(x => x.CashBoxId, x => x.Amount);
+        var ledgerBankTotals = ledgerTotals.ToLookup(x => x.BankAccountId, x => x.Amount);
 
         var cashBoxes = await db.CashBoxes
             .AsNoTracking()
@@ -51,10 +55,8 @@ public static class CashBankBalanceHelper
             Type = "cash",
             Name = x.Name,
             Balance = x.OpeningBalance
-                + collections.Where(c => c.CashBoxId == x.Id).Sum(c => c.Amount)
-                + ledgerRows.Where(e => e.CashBoxId == x.Id).Sum(e => e.IsTransfer
-                    ? (e.TransferIsIncoming ? e.Amount : -e.Amount)
-                    : (e.Type == CategoryTypeHelper.Gelir ? e.Amount : -e.Amount))
+                + collectionCashTotals[x.Id].Sum()
+                + ledgerCashTotals[x.Id].Sum()
         }));
         items.AddRange(bankAccounts.Select(x => new CashBankListItemViewModel
         {
@@ -63,10 +65,8 @@ public static class CashBankBalanceHelper
             Name = string.IsNullOrWhiteSpace(x.Branch) ? x.Name : $"{x.Name} - {x.Branch}",
             Detail = x.Iban,
             Balance = x.OpeningBalance
-                + collections.Where(c => c.BankAccountId == x.Id).Sum(c => c.Amount)
-                + ledgerRows.Where(e => e.BankAccountId == x.Id).Sum(e => e.IsTransfer
-                    ? (e.TransferIsIncoming ? e.Amount : -e.Amount)
-                    : (e.Type == CategoryTypeHelper.Gelir ? e.Amount : -e.Amount))
+                + collectionBankTotals[x.Id].Sum()
+                + ledgerBankTotals[x.Id].Sum()
         }));
 
         return items.OrderByDescending(x => x.Type == "bank").ThenBy(x => x.Name).ToList();

@@ -39,21 +39,21 @@ public class DashboardFiguresService(ApplicationDbContext db, IDuesLedgerRowServ
 
         var collections = await db.Collections
             .Where(x => x.Date >= monthStart && x.Date < nextMonthStart)
-            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
-        var collectionCount = await db.Collections.CountAsync(x => x.Date >= monthStart && x.Date < nextMonthStart);
-        var otherIncome = await db.LedgerTransactions
-            .Where(x => x.Date >= monthStart && x.Date < nextMonthStart &&
-                !x.IsTransfer &&
-                x.IncomeExpenseCategory != null &&
-                x.IncomeExpenseCategory.Type == CategoryTypeHelper.Gelir)
-            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
-        var expense = await db.LedgerTransactions
-            .Where(x => x.Date >= monthStart && x.Date < nextMonthStart &&
-                !x.IsTransfer &&
-                x.IncomeExpenseCategory != null &&
-                x.IncomeExpenseCategory.Type == CategoryTypeHelper.Gider)
-            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+            .GroupBy(_ => 1)
+            .Select(g => new { Amount = g.Sum(x => x.Amount), Count = g.Count() })
+            .SingleOrDefaultAsync();
 
-        return new MonthFigures(collections, collectionCount, otherIncome, expense);
+        var ledgerTotals = await db.LedgerTransactions
+            .Where(x => x.Date >= monthStart && x.Date < nextMonthStart &&
+                !x.IsTransfer && x.IncomeExpenseCategory != null &&
+                (x.IncomeExpenseCategory.Type == CategoryTypeHelper.Gelir ||
+                 x.IncomeExpenseCategory.Type == CategoryTypeHelper.Gider))
+            .GroupBy(x => x.IncomeExpenseCategory!.Type)
+            .Select(g => new { Type = g.Key, Amount = g.Sum(x => x.Amount) })
+            .ToDictionaryAsync(x => x.Type, x => x.Amount);
+
+        return new MonthFigures(collections?.Amount ?? 0m, collections?.Count ?? 0,
+            ledgerTotals.GetValueOrDefault(CategoryTypeHelper.Gelir),
+            ledgerTotals.GetValueOrDefault(CategoryTypeHelper.Gider));
     }
 }

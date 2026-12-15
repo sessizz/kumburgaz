@@ -213,8 +213,10 @@ public class LedgerController(
     // Gider/gelir fisine eklenmis fotografi gosterir.
     public async Task<IActionResult> Ek(int id)
     {
-        var attachment = await db.Attachments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
-        if (attachment is null)
+        var attachment = await db.Attachments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id && x.EntityType == nameof(LedgerTransaction));
+        if (attachment is null
+            || !await db.LedgerTransactions.AsNoTracking().AnyAsync(x => x.Id == attachment.EntityId))
         {
             return NotFound();
         }

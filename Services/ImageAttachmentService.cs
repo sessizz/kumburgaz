@@ -12,6 +12,8 @@ public sealed class ImageAttachmentService
     private const long MaxInputBytes = 15 * 1024 * 1024;
     private const int MaxDimension = 1600;
     private const int TargetMaxBytes = 500 * 1024;
+    public const int MaxSourceDimension = 10_000;
+    public const long MaxSourcePixels = 55_000_000L;
 
     /// <summary>
     /// Bu servisin sikistirabilecegi resim uzantilari. Gider ekinin resim mi belge
@@ -48,6 +50,15 @@ public sealed class ImageAttachmentService
         }
 
         var source = codec.Info;
+        if (source.Width <= 0
+            || source.Height <= 0
+            || source.Width > MaxSourceDimension
+            || source.Height > MaxSourceDimension
+            || (long)source.Width * source.Height > MaxSourcePixels)
+        {
+            throw new InvalidOperationException("Görsel piksel boyutu çok büyük veya geçersiz.");
+        }
+
         var scale = Math.Min(1f, (float)MaxDimension / Math.Max(source.Width, source.Height));
         var decodeSize = codec.GetScaledDimensions(scale);
         using var colorSpace = SKColorSpace.CreateSrgb();

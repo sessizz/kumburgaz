@@ -8,6 +8,8 @@ namespace Kumburgaz.Web.Controllers;
 [Authorize(Policy = AppPolicies.SystemAdmin)]
 public class BackupsController(BackupService backupService, IWebHostEnvironment environment) : Controller
 {
+    private const long MaxRestoreUploadBytes = 512L * 1024 * 1024;
+
     public IActionResult Index()
     {
         var files = backupService.ListBackups().ToList();
@@ -36,14 +38,23 @@ public class BackupsController(BackupService backupService, IWebHostEnvironment 
         return RedirectToAction(nameof(Index));
     }
 
-    public IActionResult Download(string fileName)
+    public IActionResult Download(string? fileName)
     {
-        var path = backupService.ResolveBackupPath(fileName);
-        return PhysicalFile(path, "application/octet-stream", Path.GetFileName(path));
+        try
+        {
+            var path = backupService.ResolveBackupPath(fileName);
+            return PhysicalFile(path, "application/octet-stream", Path.GetFileName(path));
+        }
+        catch (FileNotFoundException)
+        {
+            return NotFound();
+        }
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxRestoreUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxRestoreUploadBytes)]
     public async Task<IActionResult> Restore(IFormFile? file)
     {
         if (file is null || file.Length == 0)
@@ -54,7 +65,8 @@ public class BackupsController(BackupService backupService, IWebHostEnvironment 
 
         var tempDir = Path.Combine(environment.ContentRootPath, "App_Data", "RestoreUploads");
         Directory.CreateDirectory(tempDir);
-        var tempPath = Path.Combine(tempDir, $"{Guid.NewGuid():N}-{Path.GetFileName(file.FileName)}");
+        // Kullanıcıdan gelen dosya adı asla dosya sistemine veya alt süreç argümanına geçirilmez.
+        var tempPath = Path.Combine(tempDir, $"{Guid.NewGuid():N}.restore");
 
         try
         {

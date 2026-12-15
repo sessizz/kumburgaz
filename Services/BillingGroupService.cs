@@ -60,45 +60,64 @@ public class BillingGroupService(ApplicationDbContext db) : IBillingGroupService
             throw new InvalidOperationException("Aidat grubuna sadece aktif daireler eklenebilir.");
         }
 
-        BillingGroup group;
+        var effectiveEnd = string.IsNullOrWhiteSpace(model.EffectiveEndPeriod) ? null : model.EffectiveEndPeriod;
         if (model.Id.HasValue)
         {
-            group = await db.BillingGroups.Include(x => x.Units).FirstAsync(x => x.Id == model.Id.Value);
+            var group = await db.BillingGroups.Include(x => x.Units).FirstAsync(x => x.Id == model.Id.Value);
             group.Name = model.Name.Trim();
             group.DuesTypeId = model.DuesTypeId;
             group.EffectiveStartPeriod = model.EffectiveStartPeriod;
-            group.EffectiveEndPeriod = string.IsNullOrWhiteSpace(model.EffectiveEndPeriod) ? null : model.EffectiveEndPeriod;
+            group.EffectiveEndPeriod = effectiveEnd;
             group.Active = model.Active;
-            group.IsMerged = false;
+            // Mevcut grubun IsMerged bayrağını sabit false ile ezme.
 
-            db.BillingGroupUnits.RemoveRange(group.Units);
-        }
-        else
-        {
-            group = new BillingGroup
+            var selectedSet = selectedUnitIds.ToHashSet();
+            var toRemove = group.Units
+                .Where(x => !selectedSet.Contains(x.UnitId) || x.StartPeriod != model.EffectiveStartPeriod)
+                .ToList();
+            if (toRemove.Count > 0)
             {
-                Name = model.Name.Trim(),
-                DuesTypeId = model.DuesTypeId,
-                EffectiveStartPeriod = model.EffectiveStartPeriod,
-                EffectiveEndPeriod = string.IsNullOrWhiteSpace(model.EffectiveEndPeriod) ? null : model.EffectiveEndPeriod,
-                Active = model.Active,
-                IsMerged = false
-            };
-            db.BillingGroups.Add(group);
+                db.BillingGroupUnits.RemoveRange(toRemove);
+            }
+
+            var retained = group.Units.Except(toRemove).ToList();
+            var retainedUnitIds = retained.Select(x => x.UnitId).ToHashSet();
+            foreach (var item in retained)
+            {
+                item.EndPeriod = effectiveEnd;
+            }
+
+            foreach (var unitId in selectedUnitIds.Where(id => !retainedUnitIds.Contains(id)))
+            {
+                db.BillingGroupUnits.Add(new BillingGroupUnit
+                {
+                    BillingGroupId = group.Id,
+                    UnitId = unitId,
+                    StartPeriod = model.EffectiveStartPeriod,
+                    EndPeriod = effectiveEnd
+                });
+            }
+
             await db.SaveChangesAsync();
+            return;
         }
 
-        foreach (var unitId in selectedUnitIds)
+        var newGroup = new BillingGroup
         {
-            db.BillingGroupUnits.Add(new BillingGroupUnit
+            Name = model.Name.Trim(),
+            DuesTypeId = model.DuesTypeId,
+            EffectiveStartPeriod = model.EffectiveStartPeriod,
+            EffectiveEndPeriod = effectiveEnd,
+            Active = model.Active,
+            IsMerged = false,
+            Units = selectedUnitIds.Select(unitId => new BillingGroupUnit
             {
-                BillingGroupId = group.Id,
                 UnitId = unitId,
                 StartPeriod = model.EffectiveStartPeriod,
-                EndPeriod = group.EffectiveEndPeriod
-            });
-        }
-
+                EndPeriod = effectiveEnd
+            }).ToList()
+        };
+        db.BillingGroups.Add(newGroup);
         await db.SaveChangesAsync();
     }
 

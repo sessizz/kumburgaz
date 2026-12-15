@@ -348,11 +348,11 @@ public class Account : ISoftDeletable
     public bool Active { get; set; } = true;
 
     /// <summary>
-    /// Mobil giriş için 5 haneli PIN (yalnızca Malik/Kiracı hesaplarında dolu).
+    /// Mobil giriş için 5 haneli PIN (yalnızca Malik/Kiracı hesaplarında dolu, DataProtection ile şifreli).
     /// Sistem yöneticisi bu değeri "Kullanıcı Giriş Bilgileri" raporunda görebilir.
     /// Kullanıcı adı olarak hesabın Id'si kullanılır.
     /// </summary>
-    [MaxLength(12)]
+    [MaxLength(512)]
     public string? MobilePassword { get; set; }
 
     public bool IsDeleted { get; set; }

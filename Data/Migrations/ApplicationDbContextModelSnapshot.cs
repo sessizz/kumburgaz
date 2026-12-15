@@ -55,8 +55,8 @@ namespace Kumburgaz.Web.Data.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<string>("MobilePassword")
-                        .HasMaxLength(12)
-                        .HasColumnType("character varying(12)");
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -540,7 +540,8 @@ namespace Kumburgaz.Web.Data.Migrations
                     b.HasIndex("UnitId");
 
                     b.HasIndex("BillingGroupId", "UnitId", "StartPeriod")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.ToTable("BillingGroupUnits");
 
@@ -606,7 +607,8 @@ namespace Kumburgaz.Web.Data.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("SiteId", "Name")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.ToTable("Blocks");
 
@@ -842,7 +844,8 @@ namespace Kumburgaz.Web.Data.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("CombinedUnitId", "ComponentUnitId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.ToTable("CombinedUnitMembers");
                 });
@@ -1016,7 +1019,8 @@ namespace Kumburgaz.Web.Data.Migrations
                     b.HasIndex("UnitId");
 
                     b.HasIndex("BillingGroupId", "Period", "UnitId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.ToTable("DuesInstallments");
                 });
@@ -1059,7 +1063,8 @@ namespace Kumburgaz.Web.Data.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("Name")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.ToTable("DuesTypes");
 
@@ -1371,12 +1376,14 @@ namespace Kumburgaz.Web.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CollectionId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("LedgerTransactionId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.HasIndex("UnitId");
 
@@ -1835,7 +1842,8 @@ namespace Kumburgaz.Web.Data.Migrations
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("BlockId", "UnitNo")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.ToTable("Units");
 

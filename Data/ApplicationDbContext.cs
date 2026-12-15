@@ -147,11 +147,13 @@ public class ApplicationDbContext(
 
         builder.Entity<Block>()
             .HasIndex(x => new { x.SiteId, x.Name })
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
 
         builder.Entity<Unit>()
             .HasIndex(x => new { x.BlockId, x.UnitNo })
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
 
         builder.Entity<Account>()
             .HasIndex(x => new { x.AccountType, x.Name });
@@ -199,7 +201,8 @@ public class ApplicationDbContext(
 
         builder.Entity<CombinedUnitMember>()
             .HasIndex(x => new { x.CombinedUnitId, x.ComponentUnitId })
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
 
         builder.Entity<CombinedUnitMember>()
             .HasOne(x => x.CombinedUnit)
@@ -215,15 +218,18 @@ public class ApplicationDbContext(
 
         builder.Entity<DuesType>()
             .HasIndex(x => x.Name)
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
 
         builder.Entity<BillingGroupUnit>()
             .HasIndex(x => new { x.BillingGroupId, x.UnitId, x.StartPeriod })
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
 
         builder.Entity<DuesInstallment>()
             .HasIndex(x => new { x.BillingGroupId, x.Period, x.UnitId })
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
 
         builder.Entity<DuesInstallment>()
             .HasOne(x => x.ResponsibleAccount)
@@ -313,11 +319,13 @@ public class ApplicationDbContext(
 
         builder.Entity<MahsupIslem>()
             .HasIndex(x => x.CollectionId)
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
 
         builder.Entity<MahsupIslem>()
             .HasIndex(x => x.LedgerTransactionId)
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
 
         builder.Entity<CashBox>()
             .Property(x => x.OpeningBalance)
@@ -478,26 +486,29 @@ public class ApplicationDbContext(
         return logs;
     }
 
+    private static readonly HashSet<string> SensitiveUserProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        nameof(ApplicationUser.PasswordHash),
+        nameof(ApplicationUser.SecurityStamp),
+        nameof(ApplicationUser.ConcurrencyStamp)
+    };
+
     // OAuth anahtarları (korunmuş özel anahtar), OpenIddict istemci/yetki/token satırları
-    // (istemci sırrı, token içeriği) ve MCP tekrar koruması sonuçları denetim kaydına
-    // kopyalanmaz; bunlar iş verisi değil, her token yenilemede de satır üretirdi.
+    // (istemci sırrı, token içeriği), MCP tekrar koruması sonuçları ve yüksek hacimli iç
+    // sistem/bildirim satırları denetim kaydına kopyalanmaz.
     private static bool IsExcludedFromAudit(EntityEntry entry)
         => entry.Entity is AuditLog or OAuthKey or McpIdempotencyKey
+            or ImportBatchRow or ConsistencyCheckResult or Notification or PushSubscription
             || entry.Metadata.ClrType.Namespace?.StartsWith("OpenIddict.", StringComparison.Ordinal) == true;
 
     private static string? SerializeValues(EntityEntry entry, bool original)
     {
-        var sensitiveProperties = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            nameof(ApplicationUser.PasswordHash),
-            nameof(ApplicationUser.SecurityStamp),
-            nameof(ApplicationUser.ConcurrencyStamp)
-        };
-
         var values = entry.Properties
             .Where(x => !x.Metadata.IsShadowProperty())
-            .Where(x => entry.Entity is not ApplicationUser || !sensitiveProperties.Contains(x.Metadata.Name))
-            // Mobil giriş PIN'i denetim kaydına düz metin yazılmaz.
+            // İkili dosya içerikleri (ör. Attachment.Content 25 MB byte[]) Base64 olarak AuditLogs'u şişirmesin.
+            .Where(x => x.Metadata.ClrType != typeof(byte[]))
+            .Where(x => entry.Entity is not ApplicationUser || !SensitiveUserProperties.Contains(x.Metadata.Name))
+            // Mobil giriş PIN'i denetim kaydına yazılmaz.
             .Where(x => entry.Entity is not Account || !string.Equals(x.Metadata.Name, nameof(Account.MobilePassword), StringComparison.Ordinal))
             .ToDictionary(
                 x => x.Metadata.Name,

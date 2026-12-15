@@ -1003,15 +1003,27 @@ public class UnitsController(
             .Where(x => x.CombinedUnitId == unitId)
             .ToListAsync();
 
-        db.CombinedUnitMembers.RemoveRange(existing);
-
         if (!model.IsCombined)
         {
+            if (existing.Count > 0)
+            {
+                db.CombinedUnitMembers.RemoveRange(existing);
+            }
+
             return;
         }
 
-        var componentUnitIds = model.ComponentUnitIds ?? [];
-        foreach (var componentUnitId in componentUnitIds.Distinct())
+        var componentUnitIds = (model.ComponentUnitIds ?? []).Distinct().ToList();
+        var selectedSet = componentUnitIds.ToHashSet();
+
+        var toRemove = existing.Where(x => !selectedSet.Contains(x.ComponentUnitId)).ToList();
+        if (toRemove.Count > 0)
+        {
+            db.CombinedUnitMembers.RemoveRange(toRemove);
+        }
+
+        var existingIds = existing.Except(toRemove).Select(x => x.ComponentUnitId).ToHashSet();
+        foreach (var componentUnitId in componentUnitIds.Where(id => !existingIds.Contains(id)))
         {
             db.CombinedUnitMembers.Add(new CombinedUnitMember
             {

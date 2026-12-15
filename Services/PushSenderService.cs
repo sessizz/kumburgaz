@@ -43,6 +43,11 @@ public sealed class PushSenderService
             return PushSendResult.Skipped;
         }
 
+        if (!PushEndpointValidator.IsValid(subscription.Endpoint))
+        {
+            return PushSendResult.Gone;
+        }
+
         var target = new WebPushSubscription { Endpoint = subscription.Endpoint };
         target.SetKey(PushEncryptionKeyName.P256DH, subscription.P256dh);
         target.SetKey(PushEncryptionKeyName.Auth, subscription.Auth);

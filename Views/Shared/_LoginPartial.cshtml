@@ -28,7 +28,8 @@
             </li>
             <li class="divider my-0.5"></li>
             <li>
-                <form asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })" method="post">
+                <form asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })" method="post" data-logout-form>
+                    <input type="hidden" name="pushEndpoint" value="" />
                     <button type="submit" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 text-red-600">
                         <span class="material-symbols-outlined" style="font-size:18px">logout</span>
                         Çıkış

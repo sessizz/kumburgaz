@@ -96,8 +96,9 @@
     }
 </div>
 
-<form method="post" action="/Identity/Account/Logout?returnUrl=%2FIdentity%2FAccount%2FLogin" style="margin-top:8px;">
+<form method="post" action="/Identity/Account/Logout?returnUrl=%2FIdentity%2FAccount%2FLogin" style="margin-top:8px;" data-logout-form>
     @Html.AntiForgeryToken()
+    <input type="hidden" name="pushEndpoint" value="" />
     <button type="submit" class="m-card" style="width:100%;text-align:center;color:var(--m-debt);font-weight:700;font-size:15px;border:none;cursor:pointer;">
         Çıkış Yap
     </button>

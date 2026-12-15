@@ -203,3 +203,39 @@ $(function () {
     });
 })();
 
+// ── Masaüstü çıkışında Web Push aboneliğini temizle ─────────────────────────
+document.addEventListener('DOMContentLoaded', function () {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    var forms = document.querySelectorAll('form[data-logout-form], form[action*="/Identity/Account/Logout"]');
+    if (!forms.length) return;
+
+    navigator.serviceWorker.getRegistration()
+        .then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; })
+        .then(function (sub) {
+            if (!sub) return;
+            forms.forEach(function (form) {
+                var input = form.querySelector('input[name="pushEndpoint"]');
+                if (input) input.value = sub.endpoint;
+            });
+        })
+        .catch(function () { });
+
+    forms.forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            if (form.dataset.pushCleaned === '1') return;
+            e.preventDefault();
+            form.dataset.pushCleaned = '1';
+            try { localStorage.removeItem('kumburgaz_push_asked'); } catch (_) { }
+            navigator.serviceWorker.getRegistration()
+                .then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; })
+                .then(function (sub) {
+                    if (!sub) return;
+                    var input = form.querySelector('input[name="pushEndpoint"]');
+                    if (input) input.value = sub.endpoint;
+                    return sub.unsubscribe();
+                })
+                .catch(function () { })
+                .finally(function () { form.submit(); });
+        });
+    });
+});

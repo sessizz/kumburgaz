@@ -163,10 +163,58 @@
             .catch(function () { /* servis calisani hazir degilse sessizce vazgec */ });
     }
 
+    function setupLogoutCleanup() {
+        var forms = document.querySelectorAll('form[data-logout-form], form[action*="/Identity/Account/Logout"]');
+        if (!forms.length) {
+            return;
+        }
+
+        navigator.serviceWorker.ready
+            .then(function (reg) { return reg.pushManager.getSubscription(); })
+            .then(function (sub) {
+                if (!sub) return;
+                forms.forEach(function (form) {
+                    var input = form.querySelector('input[name="pushEndpoint"]');
+                    if (!input) {
+                        input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = 'pushEndpoint';
+                        form.appendChild(input);
+                    }
+                    input.value = sub.endpoint;
+                });
+            })
+            .catch(function () { });
+
+        forms.forEach(function (form) {
+            form.addEventListener('submit', function (e) {
+                if (form.dataset.pushCleaned === '1') {
+                    return;
+                }
+                e.preventDefault();
+                form.dataset.pushCleaned = '1';
+                try { localStorage.removeItem(ASKED_KEY); } catch (_) { }
+
+                navigator.serviceWorker.ready
+                    .then(function (reg) { return reg.pushManager.getSubscription(); })
+                    .then(function (sub) {
+                        if (!sub) return;
+                        var input = form.querySelector('input[name="pushEndpoint"]');
+                        if (input) input.value = sub.endpoint;
+                        return sub.unsubscribe();
+                    })
+                    .catch(function () { })
+                    .finally(function () { form.submit(); });
+            });
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
             return;
         }
+
+        setupLogoutCleanup();
 
         var scriptTag = document.currentScript || document.querySelector('script[data-public-key]');
         var publicKey = scriptTag ? scriptTag.getAttribute('data-public-key') : null;

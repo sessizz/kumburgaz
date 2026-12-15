@@ -43,7 +43,10 @@ public class BildirimlerController(
     public async Task<IActionResult> Abone(string endpoint, string p256dh, string auth)
     {
         var userId = CurrentUserId;
-        if (userId is null || string.IsNullOrWhiteSpace(endpoint) || string.IsNullOrWhiteSpace(p256dh) || string.IsNullOrWhiteSpace(auth))
+        if (userId is null
+            || !PushEndpointValidator.IsValid(endpoint)
+            || string.IsNullOrWhiteSpace(p256dh) || p256dh.Length > 200
+            || string.IsNullOrWhiteSpace(auth) || auth.Length > 200)
         {
             return BadRequest();
         }
@@ -51,6 +54,17 @@ public class BildirimlerController(
         var existing = await db.PushSubscriptions.FirstOrDefaultAsync(x => x.Endpoint == endpoint);
         if (existing is null)
         {
+            // Kullanici basina abonelik sayisini sinirla (eski cihaz kayitlarini buda).
+            var oldSubscriptions = await db.PushSubscriptions
+                .Where(x => x.UserId == userId)
+                .OrderByDescending(x => x.CreatedAt)
+                .Skip(9)
+                .ToListAsync();
+            if (oldSubscriptions.Count > 0)
+            {
+                db.PushSubscriptions.RemoveRange(oldSubscriptions);
+            }
+
             db.PushSubscriptions.Add(new Models.PushSubscription
             {
                 UserId = userId,
@@ -78,9 +92,16 @@ public class BildirimlerController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AbonelikSil(string endpoint)
     {
+        var userId = CurrentUserId;
+        if (userId is null)
+        {
+            return Challenge();
+        }
+
         if (!string.IsNullOrWhiteSpace(endpoint))
         {
-            var existing = await db.PushSubscriptions.FirstOrDefaultAsync(x => x.Endpoint == endpoint);
+            var existing = await db.PushSubscriptions
+                .FirstOrDefaultAsync(x => x.Endpoint == endpoint && x.UserId == userId);
             if (existing is not null)
             {
                 db.PushSubscriptions.Remove(existing);

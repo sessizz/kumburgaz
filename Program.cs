@@ -401,10 +401,10 @@ static async Task SeedRolePermissionsAsync(ApplicationDbContext db)
         (AppRoles.SadeceGoruntuleme,
             [],
             [AppModules.Panel, AppModules.Raporlar]),
-        // Sakin yalnızca mobil alanda çalışır; Muhasebe write mahsuplu gider içindir (Aşama 3).
+        // Sakin yalnızca mobil alanda çalışır; doğrudan gider/mahsup yazamaz (yalnızca talep açar ve kendi mahsuplarını görüntüler).
         (AppRoles.Sakin,
-            [AppModules.Muhasebe, AppModules.Talepler],
-            [AppModules.Panel, AppModules.Daireler, AppModules.Aidatlar, AppModules.Duyurular]),
+            [AppModules.Talepler],
+            [AppModules.Panel, AppModules.Daireler, AppModules.Aidatlar, AppModules.Muhasebe, AppModules.Duyurular]),
     };
 
     var existing = await db.RolePermissions
@@ -436,6 +436,19 @@ static async Task SeedRolePermissionsAsync(ApplicationDbContext db)
     if (toAdd.Count > 0)
     {
         db.RolePermissions.AddRange(toAdd);
+    }
+
+    // Daha önce tohumlanmış Sakin Muhasebe yazma yetkisini güvenlik gereği geri al.
+    var legacySakinWriteRows = await db.RolePermissions
+        .Where(x => x.RoleName == AppRoles.Sakin && x.Module != AppModules.Talepler && x.CanWrite)
+        .ToListAsync();
+    foreach (var row in legacySakinWriteRows)
+    {
+        row.CanWrite = false;
+    }
+
+    if (toAdd.Count > 0 || legacySakinWriteRows.Count > 0)
+    {
         await db.SaveChangesAsync();
     }
 }

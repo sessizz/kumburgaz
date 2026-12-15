@@ -63,6 +63,11 @@ public class RolePermissionsController(ApplicationDbContext db, PermissionServic
             foreach (var module in AppModules.All)
             {
                 var write = form[$"write_{role}_{module.Key}"].Contains("true");
+                if (string.Equals(role, AppRoles.Sakin, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(module.Key, AppModules.Talepler, StringComparison.OrdinalIgnoreCase))
+                {
+                    write = false;
+                }
                 // Yazma yetkisi görüntülemeyi de kapsar.
                 var view = write || form[$"view_{role}_{module.Key}"].Contains("true");
 

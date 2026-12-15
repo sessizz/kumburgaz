@@ -598,10 +598,20 @@ public class CashBankController(
         if (source == "collection")
         {
             if (!await CollectionBelongsToAccountAsync(id, kind, accountId)) return NotFound();
+            if (await db.MahsupIslemleri.AnyAsync(x => x.CollectionId == id))
+            {
+                TempData["ActionError"] = "Bu tahsilat bir mahsuplu gider işlemine bağlı, tekil silinemez. Mahsubu bütün olarak Mobil > Gider ekranından silin.";
+                return RedirectToDetail(kind, accountId);
+            }
             await collectionService.DeleteAsync(id);
         }
         else if (source == "ledger")
         {
+            if (await db.MahsupIslemleri.AnyAsync(x => x.LedgerTransactionId == id))
+            {
+                TempData["ActionError"] = "Bu gider bir mahsuplu gider işlemine bağlı, tekil silinemez. Mahsubu bütün olarak Mobil > Gider ekranından silin.";
+                return RedirectToDetail(kind, accountId);
+            }
             if (!await DeleteLedgerTransactionAsync(id, kind, accountId)) return NotFound();
         }
         else
@@ -631,6 +641,7 @@ public class CashBankController(
         }
 
         var deleted = 0;
+        var skippedMahsup = 0;
         await using var transaction = await db.Database.BeginTransactionAsync();
         foreach (var (selectedSource, selectedId) in selections)
         {
@@ -641,6 +652,12 @@ public class CashBankController(
                     continue;
                 }
 
+                if (await db.MahsupIslemleri.AnyAsync(x => x.CollectionId == selectedId))
+                {
+                    skippedMahsup++;
+                    continue;
+                }
+
                 await collectionService.DeleteAsync(selectedId);
                 deleted++;
                 continue;
@@ -648,15 +665,30 @@ public class CashBankController(
 
             if (selectedSource == "ledger")
             {
+                if (await db.MahsupIslemleri.AnyAsync(x => x.LedgerTransactionId == selectedId))
+                {
+                    skippedMahsup++;
+                    continue;
+                }
+
                 deleted += await DeleteLedgerTransactionAsync(selectedId, kind, accountId) ? 1 : 0;
             }
         }
 
         await transaction.CommitAsync();
 
-        TempData[deleted > 0 ? "ActionSuccess" : "ActionError"] = deleted > 0
-            ? $"{deleted} islem silindi."
-            : "Secilen islemler bulunamadi.";
+        if (deleted > 0)
+        {
+            TempData["ActionSuccess"] = skippedMahsup > 0
+                ? $"{deleted} islem silindi ({skippedMahsup} mahsuplu islem atlandi)."
+                : $"{deleted} islem silindi.";
+        }
+        else
+        {
+            TempData["ActionError"] = skippedMahsup > 0
+                ? "Mahsuplu gider islemleri tekil silinemez; Mobil > Gider ekranindan butun olarak silin."
+                : "Secilen islemler bulunamadi.";
+        }
         return RedirectToDetail(kind, accountId);
     }
 
@@ -868,6 +900,11 @@ public class CashBankController(
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == transactionId);
         if (existingCollection is null) return NotFound();
+        if (await db.MahsupIslemleri.AnyAsync(x => x.CollectionId == transactionId))
+        {
+            TempData["ActionError"] = "Mahsuplu gider işlemine bağlı tahsilat tekil düzenlenemez.";
+            return RedirectToDetail(model.Kind, model.Id);
+        }
         try
         {
             var accountKey = BuildAccountKey(model.Kind, model.Id);
@@ -991,6 +1028,11 @@ public class CashBankController(
 
         var existing = await db.LedgerTransactions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == transactionId);
         if (existing is null) return NotFound();
+        if (await db.MahsupIslemleri.AnyAsync(x => x.LedgerTransactionId == transactionId))
+        {
+            TempData["ActionError"] = "Mahsuplu gider işlemine bağlı ödeme tekil düzenlenemez.";
+            return RedirectToDetail(model.Kind, model.Id);
+        }
 
         var accountKey = BuildAccountKey(model.Kind, model.Id);
         var original = TransactionOrderService.Location(existing.CashBoxId, existing.BankAccountId, existing.Date);

@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Gider";
     var isResident = (bool)(ViewBag.IsResident ?? false);
+    var canCreate = (bool)(ViewBag.CanCreate ?? false);
     string Tl(decimal v) => v.ToString("N2") + " TL";
 }
 
@@ -14,11 +15,14 @@
     <div class="m-note">@err</div>
 }
 
-<a asp-area="Mobile" asp-controller="Gider" asp-action="Yeni"
-   style="display:flex;align-items:center;justify-content:center;gap:8px;height:46px;background:var(--m-primary);color:#fff;border-radius:12px;font-weight:700;text-decoration:none;margin-bottom:14px;">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
-    @(isResident ? "Mahsuplu Gider Ekle" : "Yeni Gider")
-</a>
+@if (canCreate)
+{
+    <a asp-area="Mobile" asp-controller="Gider" asp-action="Yeni"
+       style="display:flex;align-items:center;justify-content:center;gap:8px;height:46px;background:var(--m-primary);color:#fff;border-radius:12px;font-weight:700;text-decoration:none;margin-bottom:14px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
+        Yeni Gider
+    </a>
+}
 
 @if (Model.Count == 0)
 {

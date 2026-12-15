@@ -28,7 +28,7 @@ public class GiderController(
             var mahsuplar = await db.MahsupIslemleri.AsNoTracking()
                 .Include(x => x.LedgerTransaction).ThenInclude(x => x!.IncomeExpenseCategory)
                 .Include(x => x.Unit).ThenInclude(x => x!.Block)
-                .Where(x => allowedUnitIds.Contains(x.UnitId))
+                .Where(x => allowedUnitIds.Contains(x.UnitId) && x.LedgerTransaction != null)
                 .OrderByDescending(x => x.CreatedAt)
                 .ToListAsync();
 
@@ -51,6 +51,7 @@ public class GiderController(
             }).ToList();
 
             ViewBag.IsResident = true;
+            ViewBag.CanCreate = false;
             return View(items);
         }
 
@@ -89,12 +90,18 @@ public class GiderController(
         }).ToList();
 
         ViewBag.IsResident = false;
+        ViewBag.CanCreate = permissionService.CanWrite(User, AppModules.Muhasebe);
         return View(listItems);
     }
 
     [HttpGet]
     public async Task<IActionResult> Yeni()
     {
+        if (scope.IsResident(User) || !permissionService.CanWrite(User, AppModules.Muhasebe))
+        {
+            return Forbid();
+        }
+
         return View(await BuildFormAsync(new MobileGiderFormViewModel()));
     }
 
@@ -103,6 +110,10 @@ public class GiderController(
     public async Task<IActionResult> Yeni(MobileGiderFormViewModel model, List<IFormFile> Fotograflar)
     {
         var isResident = scope.IsResident(User);
+        if (isResident || !permissionService.CanWrite(User, AppModules.Muhasebe))
+        {
+            return Forbid();
+        }
         var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         var userName = User.FindFirst(ApplicationUserClaimsPrincipalFactory.DisplayNameClaimType)?.Value;
         var photos = Fotograflar.Where(f => f.Length > 0).ToList();
@@ -248,8 +259,7 @@ public class GiderController(
             MahsupId = mahsup?.Id,
             UnitDisplay = UnitLabel(mahsup?.Unit),
             Attachments = attachments,
-            CanEdit = canWrite || isResident,   // Sakin buraya ancak kendi mahsubu icin ulasabildi
-            // Sakin'in Muhasebe write yetkisi yalnizca mahsup OLUSTURMAK icindir; silme her zaman personel/yonetici isidir.
+            CanEdit = canWrite && !isResident,
             CanDeleteMahsup = canWrite && !isResident && mahsup is not null
         });
     }
@@ -369,16 +379,7 @@ public class GiderController(
             .Include(x => x.Unit).ThenInclude(x => x!.Block)
             .FirstOrDefaultAsync(x => x.LedgerTransactionId == id);
 
-        var isResident = scope.IsResident(User);
-        if (isResident)
-        {
-            // Sakin yalnizca kendi mahsubunu duzenleyebilir (tutar/kategori haric).
-            if (mahsup is null || !await scope.CanAccessUnitAsync(User, mahsup.UnitId))
-            {
-                return (null, null, NotFound());
-            }
-        }
-        else if (!permissionService.CanWrite(User, AppModules.Muhasebe))
+        if (scope.IsResident(User) || !permissionService.CanWrite(User, AppModules.Muhasebe))
         {
             return (null, null, Forbid());
         }

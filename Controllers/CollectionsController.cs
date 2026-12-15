@@ -180,6 +180,13 @@ public class CollectionsController(
 
         try
         {
+            if (await db.MahsupIslemleri.AnyAsync(x => x.CollectionId == id))
+            {
+                ModelState.AddModelError(string.Empty, "Mahsuplu gider işlemine bağlı tahsilat tekil düzenlenemez.");
+                ViewBag.CollectionId = id;
+                return View(await BuildFormAsync(model));
+            }
+
             await collectionService.UpdateAsync(id, model);
             return RedirectAfterSave(model.ReturnUrl);
         }

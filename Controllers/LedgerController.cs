@@ -191,10 +191,21 @@ public class LedgerController(
             return NotFound();
         }
 
+        var paymentChannel = ResolvePaymentChannel(model, out var cashBoxId, out var bankAccountId);
+        if (await db.MahsupIslemleri.AnyAsync(x => x.LedgerTransactionId == id)
+            && (entity.Amount != model.Amount || entity.CashBoxId != cashBoxId || entity.BankAccountId != bankAccountId))
+        {
+            ModelState.AddModelError(string.Empty, "Mahsuplu gider işlemine bağlı kaydın tutarı veya kasası tekil değiştirilemez.");
+            ViewBag.TransactionId = id;
+            ViewBag.CaptureToken = captureToken;
+            model.ExistingAttachments = await BuildAttachmentSummariesAsync(id);
+            return View(await BuildAsync(model));
+        }
+
         entity.Date = DateTimeHelper.EnsureUtc(model.Date);
         entity.IncomeExpenseCategoryId = model.IncomeExpenseCategoryId;
         entity.Amount = model.Amount;
-        entity.PaymentChannel = ResolvePaymentChannel(model, out var cashBoxId, out var bankAccountId);
+        entity.PaymentChannel = paymentChannel;
         entity.CashBoxId = cashBoxId;
         entity.BankAccountId = bankAccountId;
         entity.Description = model.Description;

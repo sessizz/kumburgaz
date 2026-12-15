@@ -958,7 +958,7 @@ public class ReportsController(
                 : BillingGroupDisplayHelper.UnitDisplay(installment.BillingGroup),
             BillingGroupName = installment.BillingGroup?.Name ?? "-",
             ResponsibleAccountName = installment.ResponsibleAccount?.Name ?? "-",
-            ReturnUrl = returnUrl
+            ReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null
         };
 
         return View(model);
@@ -968,6 +968,9 @@ public class ReportsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> EditInstallment(DuesInstallmentEditViewModel model)
     {
+        model.ReturnUrl = !string.IsNullOrWhiteSpace(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl)
+            ? model.ReturnUrl
+            : null;
         if (!ModelState.IsValid)
         {
             return View(model);

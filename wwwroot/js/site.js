@@ -203,6 +203,16 @@ $(function () {
     });
 })();
 
+// ── Güvenli form onay diyaloğu (inline JS string kaçış riskine karşı data-confirm) ──
+document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form || typeof form.getAttribute !== 'function') return;
+    var message = form.getAttribute('data-confirm');
+    if (message && !window.confirm(message)) {
+        event.preventDefault();
+    }
+});
+
 // ── Masaüstü çıkışında Web Push aboneliğini temizle ─────────────────────────
 document.addEventListener('DOMContentLoaded', function () {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;

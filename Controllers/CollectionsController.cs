@@ -52,7 +52,7 @@ public class CollectionsController(
             DuesInstallmentId = duesInstallmentId,
             Date = DateTime.Today,
             PaymentChannel = PaymentChannel.Bank,
-            ReturnUrl = returnUrl
+            ReturnUrl = SanitizeLocalReturnUrl(returnUrl)
         };
 
         // Daire seçildiyse ve henüz taksit belirtilmediyse, dairenin en eski açık taksitini seç
@@ -119,6 +119,7 @@ public class CollectionsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(CollectionCreateViewModel model)
     {
+        model.ReturnUrl = SanitizeLocalReturnUrl(model.ReturnUrl);
         if (!ModelState.IsValid)
         {
             return View(await BuildFormAsync(model));
@@ -159,7 +160,7 @@ public class CollectionsController(
             IsReceipt = entity.IsReceipt,
             Note = entity.Note,
             ExistingAllocatedAmount = entity.Allocations.Sum(x => x.AppliedAmount),
-            ReturnUrl = Request.Query["returnUrl"].FirstOrDefault()
+            ReturnUrl = SanitizeLocalReturnUrl(Request.Query["returnUrl"].FirstOrDefault())
         };
 
         ViewBag.CollectionId = id;
@@ -170,6 +171,7 @@ public class CollectionsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int id, CollectionCreateViewModel model)
     {
+        model.ReturnUrl = SanitizeLocalReturnUrl(model.ReturnUrl);
         if (!ModelState.IsValid)
         {
             ViewBag.CollectionId = id;
@@ -213,9 +215,12 @@ public class CollectionsController(
         }
 
         // Görünüm bunu href'e yazıyor; yalnız yerel yollar (javascript:/dış site değil).
-        ViewBag.ReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+        ViewBag.ReturnUrl = SanitizeLocalReturnUrl(returnUrl);
         return View(collection);
     }
+
+    private string? SanitizeLocalReturnUrl(string? returnUrl)
+        => !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
 
     [HttpPost]
     [ValidateAntiForgeryToken]

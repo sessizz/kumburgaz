@@ -34,6 +34,109 @@
         container.append(frame);
     }
 
+    function isSafeDocxHref(rawHref) {
+        if (!rawHref) return false;
+        const trimmed = rawHref.trim();
+        if (trimmed.startsWith('#')) return true;
+        try {
+            const parsed = new URL(trimmed);
+            return parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:';
+        } catch {
+            return false;
+        }
+    }
+
+    function blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Görsel okunamadı.'));
+            reader.readAsDataURL(blob);
+        });
+    }
+
+    async function inlineAndRevokeBlobImages(root) {
+        const images = Array.from(root.querySelectorAll('img[src^="blob:"]'));
+        await Promise.all(images.map(async img => {
+            const blobUrl = img.getAttribute('src');
+            if (!blobUrl) return;
+            try {
+                const resp = await fetch(blobUrl);
+                const blob = await resp.blob();
+                if (blob.type.startsWith('image/')) {
+                    img.setAttribute('src', await blobToDataUrl(blob));
+                } else {
+                    img.removeAttribute('src');
+                }
+            } catch {
+                img.removeAttribute('src');
+            } finally {
+                URL.revokeObjectURL(blobUrl);
+            }
+        }));
+    }
+
+    function sanitizeDocxTree(root) {
+        root.querySelectorAll('script, iframe, frame, frameset, object, embed, applet, form, meta, base, link')
+            .forEach(node => node.remove());
+
+        root.querySelectorAll('*').forEach(el => {
+            for (const attr of Array.from(el.attributes)) {
+                const name = attr.name.toLowerCase();
+                if (name.startsWith('on') || name === 'srcdoc') {
+                    el.removeAttribute(attr.name);
+                } else if (name === 'href' || name === 'xlink:href') {
+                    if (!isSafeDocxHref(attr.value)) {
+                        el.removeAttribute(attr.name);
+                    } else if (!attr.value.trim().startsWith('#')) {
+                        el.setAttribute('rel', 'noopener noreferrer');
+                        el.setAttribute('target', '_blank');
+                    }
+                } else if (name === 'src') {
+                    if (!attr.value.startsWith('data:image/')) {
+                        el.removeAttribute(attr.name);
+                    }
+                }
+            }
+        });
+    }
+
+    async function previewDocx(container, bytes) {
+        if (!window.docx) throw new Error('DOCX önizleme bileşeni yüklenemedi.');
+
+        const bodyScratch = document.createElement('div');
+        const styleScratch = document.createElement('div');
+
+        await window.docx.renderAsync(bytes, bodyScratch, styleScratch, {
+            inWrapper: true,
+            breakPages: true,
+            renderAltChunks: false
+        });
+
+        await inlineAndRevokeBlobImages(bodyScratch);
+        sanitizeDocxTree(bodyScratch);
+        sanitizeDocxTree(styleScratch);
+
+        const stylesHtml = Array.from(styleScratch.querySelectorAll('style'))
+            .map(s => `<style>${s.textContent || ''}</style>`)
+            .join('\n');
+
+        const frame = document.createElement('iframe');
+        frame.className = 'document-preview-docx';
+        // sandbox="" (hiçbir izin yok): opak origin, script ve üst sayfa erişimi tarayıcı düzeyinde kapalıdır.
+        frame.setAttribute('sandbox', '');
+        frame.setAttribute('referrerpolicy', 'no-referrer');
+        frame.title = 'DOCX önizleme';
+        frame.srcdoc = `<!doctype html><html lang="tr"><head><meta charset="utf-8">` +
+            `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:;">` +
+            `<style>html,body{margin:0;padding:0;background:#e2e8f0;font-family:system-ui,sans-serif;}` +
+            `.docx-wrapper{background:#e2e8f0;padding:16px 0;}` +
+            `.docx-wrapper>section.docx{margin:0 auto 16px;box-shadow:0 1px 4px rgba(15,23,42,.18);}</style>` +
+            `${stylesHtml}</head><body>${bodyScratch.innerHTML}</body></html>`;
+
+        container.append(frame);
+    }
+
     function previewWorkbook(container, bytes) {
         const workbook = XLSX.read(bytes);
         const tabs = document.createElement('div');
@@ -90,8 +193,7 @@
             if (contentType === 'application/pdf') previewPdf(container, bytes);
             else if (contentType.startsWith('image/')) previewImage(container, bytes, contentType);
             else if (contentType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
-                if (!window.docx) throw new Error('DOCX önizleme bileşeni yüklenemedi.');
-                await window.docx.renderAsync(bytes, container, container, { inWrapper: true, breakPages: true });
+                await previewDocx(container, bytes);
             } else if (contentType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
                        contentType === 'application/vnd.ms-excel' ||
                        contentType === 'text/csv' || contentType === 'application/csv') {

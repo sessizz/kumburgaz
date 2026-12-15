@@ -78,7 +78,7 @@
                             <span class="material-symbols-outlined ms-sm">edit</span>
                         </a>
                         <form method="post" asp-action="BalanceDetailedManualEntryDelete" asp-route-id="@entry.Id" class="inline"
-                              onsubmit="return confirm('@entry.Name manuel kalemi silinsin mi?');">
+                              data-confirm="@entry.Name manuel kalemi silinsin mi?">
                             @Html.AntiForgeryToken()
                             <button type="submit" class="btn btn-ghost btn-xs text-red-500">
                                 <span class="material-symbols-outlined ms-sm">delete</span>

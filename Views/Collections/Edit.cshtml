@@ -1,7 +1,9 @@
 @model Kumburgaz.Web.Models.CollectionCreateViewModel
 @{
     ViewData["Title"] = "Tahsilat Düzenle";
-    var cancelUrl = string.IsNullOrWhiteSpace(Model.ReturnUrl) ? Url.Action("Index", "Dues") : Model.ReturnUrl;
+    var cancelUrl = !string.IsNullOrWhiteSpace(Model.ReturnUrl) && Url.IsLocalUrl(Model.ReturnUrl)
+        ? Model.ReturnUrl
+        : Url.Action("Index", "Dues");
 }
 
 <div class="max-w-3xl mx-auto space-y-4">

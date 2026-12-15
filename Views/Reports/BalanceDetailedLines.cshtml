@@ -65,7 +65,7 @@
                             <span class="material-symbols-outlined ms-sm">edit</span>
                         </a>
                         <form method="post" asp-action="BalanceDetailedLineDelete" asp-route-id="@line.Id" class="inline"
-                              onsubmit="return confirm('@line.Name satırı silinsin mi? Kategorileri raporda tekrar kendi adlarıyla görünür.');">
+                              data-confirm="@line.Name satırı silinsin mi? Kategorileri raporda tekrar kendi adlarıyla görünür.">
                             @Html.AntiForgeryToken()
                             <button type="submit" class="btn btn-ghost btn-xs text-red-500">
                                 <span class="material-symbols-outlined ms-sm">delete</span>

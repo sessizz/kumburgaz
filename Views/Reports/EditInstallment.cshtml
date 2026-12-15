@@ -1,7 +1,9 @@
 @model Kumburgaz.Web.Models.DuesInstallmentEditViewModel
 @{
     ViewData["Title"] = "Borç Düzenle";
-    var cancelUrl = string.IsNullOrWhiteSpace(Model.ReturnUrl) ? Url.Action("DuesDebt", "Reports") : Model.ReturnUrl;
+    var cancelUrl = !string.IsNullOrWhiteSpace(Model.ReturnUrl) && Url.IsLocalUrl(Model.ReturnUrl)
+        ? Model.ReturnUrl
+        : Url.Action("DuesDebt", "Reports");
 }
 
 <div class="max-w-3xl mx-auto space-y-4">

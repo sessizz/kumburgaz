@@ -55,7 +55,7 @@
                                     Düzenle
                                 </a>
                                 <form asp-action="Delete" asp-route-id="@item.Id" method="post"
-                                      onsubmit="return confirm('\'@item.Name\' bloğu silinsin mi?');">
+                                      data-confirm="'@item.Name' bloğu silinsin mi?">
                                     @Html.AntiForgeryToken()
                                     <button class="btn btn-xs btn-ghost text-error" type="submit">
                                         <span class="material-symbols-outlined ms-sm">delete</span>
